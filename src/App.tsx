@@ -339,6 +339,7 @@ function App() {
         batteryPower={deye.batteryPower}
         solarPower={deye.solarPower}
         consumptionPower={deye.consumptionPower}
+        gridPower={deye.gridPower}
         deyeError={deye.mode === 'deye' ? deye.error : null}
         sharedScenarioName={sharedScenario.shared.scenarioName}
         sharedScenarioTag={sharedScenario.shared.scenarioTag}

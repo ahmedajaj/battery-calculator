@@ -21,6 +21,7 @@ interface Props {
   /** Solar panel output in watts */
   solarPower?: number | null;
   consumptionPower?: number | null;
+  gridPower?: number | null;
   /** Error of the last Deye API request (null when the last request succeeded) */
   deyeError?: string | null;
   /** Name of the published scenario (from admin) */
@@ -156,7 +157,7 @@ const Flow: React.FC<{ icon: React.ReactNode; tone: string; label: string; kw: n
   </div>
 );
 
-export const ResidentStatusPage: React.FC<Props> = ({ timelineData, battery, appliances, todayFullPeriods, tomorrowFullPeriods = [], currentTime, tomorrowHasData = true, scheduleSuspended = false, deyeTimestamp, batteryPower, solarPower = null, consumptionPower = null, deyeError = null }) => {
+export const ResidentStatusPage: React.FC<Props> = ({ timelineData, battery, appliances, todayFullPeriods, tomorrowFullPeriods = [], currentTime, tomorrowHasData = true, scheduleSuspended = false, deyeTimestamp, batteryPower, solarPower = null, consumptionPower = null, gridPower = null, deyeError = null }) => {
   const currentHour = currentTime.getHours();
   const levelColor = getChargeColor(battery.currentCharge);
 
@@ -235,10 +236,12 @@ export const ResidentStatusPage: React.FC<Props> = ({ timelineData, battery, app
   const tableRows = (!tomorrowHasData && midnightIndex > 0) ? timelineData.slice(0, midnightIndex) : timelineData;
 
   const powerKw = batteryPower != null ? Math.abs(batteryPower) / 1000 : null;
-  // Building load is only measurable on battery: with the grid on it bypasses the inverter
-  const usageKw = consumptionPower != null && consumptionPower >= GRID_ON_BELOW_W ? consumptionPower / 1000 : null;
-  // Charging mostly covered by the panels → it's the sun, not the grid
   const solarKw = solarPower != null && solarPower >= 200 ? solarPower / 1000 : null;
+  // Drawing from the grid: the building bypasses the inverter, so its load can't be read
+  const fromGrid = gridPower != null && gridPower > 500;
+  const usageKw = !fromGrid && consumptionPower != null && consumptionPower >= GRID_ON_BELOW_W ? consumptionPower / 1000 : null;
+  // Grid charging is worth showing even with a little sun, which can't explain a big charge
+  const gridCharging = chargeState === 'charging' && (fromGrid || solarKw == null);
   // No inverter reading yet — show placeholders instead of a scary 0%
   const awaitingData = deyeTimestamp == null;
 
@@ -375,7 +378,7 @@ export const ResidentStatusPage: React.FC<Props> = ({ timelineData, battery, app
                   {solarKw != null && (
                     <Flow icon={<Sun className="w-4 h-4" />} tone="bg-amber-100 text-amber-700" label="Генерація" kw={solarKw} />
                   )}
-                  {solarKw == null && powerKw != null && chargeState === 'charging' && (
+                  {gridCharging && powerKw != null && (
                     <Flow icon={<Plug className="w-4 h-4" />} tone="bg-emerald-100 text-emerald-700" label="Зарядка від мережі" kw={powerKw} />
                   )}
                   {solarKw == null && usageKw == null && powerKw != null && chargeState === 'discharging' && (

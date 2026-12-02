@@ -19,6 +19,8 @@ export interface UseDeyeDataReturn {
   solarPower: number | null;
   /** Building load through the inverter (W); near zero when the grid feeds the building directly */
   consumptionPower: number | null;
+  /** Grid power at the inverter (W): positive = drawing from the grid */
+  gridPower: number | null;
   /** Timestamp from the Deye inverter (when the data was recorded) */
   deyeTimestamp: Date | null;
   loading: boolean;
@@ -43,6 +45,7 @@ export function useDeyeData(pollInterval = 60_000): UseDeyeDataReturn {
   const [batteryPower, setBatteryPower] = useState<number | null>(null);
   const [solarPower, setSolarPower] = useState<number | null>(null);
   const [consumptionPower, setConsumptionPower] = useState<number | null>(null);
+  const [gridPower, setGridPower] = useState<number | null>(null);
   const [deyeTimestamp, setDeyeTimestamp] = useState<Date | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +94,8 @@ export function useDeyeData(pollInterval = 60_000): UseDeyeDataReturn {
       setSolarPower(typeof rawSolar === 'number' ? rawSolar : null);
       const rawLoad = json?.data?.consumptionPower ?? json?.consumptionPower ?? null;
       setConsumptionPower(typeof rawLoad === 'number' ? rawLoad : null);
+      const rawGrid = json?.data?.wirePower ?? json?.wirePower ?? null;
+      setGridPower(typeof rawGrid === 'number' ? rawGrid : null);
       setDeyeTimestamp(tsValue);
       setError(null);
       setLastUpdated(new Date());
@@ -124,6 +129,7 @@ export function useDeyeData(pollInterval = 60_000): UseDeyeDataReturn {
     batteryPower,
     solarPower,
     consumptionPower,
+    gridPower,
     deyeTimestamp,
     loading,
     error,
