@@ -337,6 +337,8 @@ function App() {
         scheduleSuspended={scheduleSuspended}
         deyeTimestamp={deye.deyeTimestamp}
         batteryPower={deye.batteryPower}
+        solarPower={deye.solarPower}
+        consumptionPower={deye.consumptionPower}
         deyeError={deye.mode === 'deye' ? deye.error : null}
         sharedScenarioName={sharedScenario.shared.scenarioName}
         sharedScenarioTag={sharedScenario.shared.scenarioTag}

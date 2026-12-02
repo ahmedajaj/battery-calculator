@@ -24,12 +24,15 @@ export interface UseElevatorActivityReturn {
   lastSample: Date | null;
   /** Building load in the latest sample (W) — under GRID_ON_BELOW_W means it's on the grid */
   lastConsumption: number | null;
+  /** Solar energy generated today so far (kWh), from the same 5-min history */
+  solarTodayKwh: number | null;
   error: string | null;
 }
 
 interface HistoryItem {
   timeStamp: number;
   consumptionPower: number | null;
+  generationPower?: number | null;
 }
 
 /** YYYY-MM-DD in local time */
@@ -72,6 +75,7 @@ export function useElevatorActivity(pollInterval = 60_000): UseElevatorActivityR
   const [lastMovement, setLastMovement] = useState<Date | null>(null);
   const [lastSample, setLastSample] = useState<Date | null>(null);
   const [lastConsumption, setLastConsumption] = useState<number | null>(null);
+  const [solarTodayKwh, setSolarTodayKwh] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Live readings collected across polls, keyed by their timestamp (seconds)
   const liveSamples = useRef(new Map<number, number>());
@@ -99,6 +103,8 @@ export function useElevatorActivity(pollInterval = 60_000): UseElevatorActivityR
     try {
       const now = new Date();
       const [today] = await Promise.all([fetchDay(stationId, now), fetchLatest()]);
+      // Each history sample stands for 5 minutes of output
+      setSolarTodayKwh(today.reduce((sum, i) => sum + (i.generationPower ?? 0), 0) * 5 / 60 / 1000);
       let items = today;
       // Shortly after midnight today has too few samples for a baseline — prepend yesterday
       if (items.length < 7) {
@@ -133,5 +139,5 @@ export function useElevatorActivity(pollInterval = 60_000): UseElevatorActivityR
     return () => clearInterval(id);
   }, [fetchData, pollInterval]);
 
-  return { lastMovement, lastSample, lastConsumption, error };
+  return { lastMovement, lastSample, lastConsumption, solarTodayKwh, error };
 }

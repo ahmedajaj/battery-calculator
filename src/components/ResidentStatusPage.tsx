@@ -1,8 +1,9 @@
 import React from 'react';
-import { Droplets, Flame, Building2, Lightbulb, Zap, ZapOff, ArrowUp, ArrowDown, AlertTriangle, Minus, Clock, Gauge, Plug, ChevronRight } from 'lucide-react';
+import { Droplets, Flame, Building2, Lightbulb, Zap, ZapOff, ArrowUp, ArrowDown, AlertTriangle, Minus, Clock, Plug, ChevronRight, Battery, Sun } from 'lucide-react';
 import type { TimelinePoint, BatterySettings, Appliance, PowerSchedule } from '../types';
 import { getChargeColor } from '../utils/calculations';
 import { useElevatorActivity, GRID_ON_BELOW_W } from '../hooks/useElevatorActivity';
+import { EnergyCard } from './EnergyCard';
 
 interface Props {
   timelineData: TimelinePoint[];
@@ -17,6 +18,9 @@ interface Props {
   scheduleSuspended?: boolean;
   deyeTimestamp?: Date | null;
   batteryPower?: number | null;
+  /** Solar panel output in watts */
+  solarPower?: number | null;
+  consumptionPower?: number | null;
   /** Error of the last Deye API request (null when the last request succeeded) */
   deyeError?: string | null;
   /** Name of the published scenario (from admin) */
@@ -141,14 +145,27 @@ const DaySchedule: React.FC<{
   );
 };
 
-export const ResidentStatusPage: React.FC<Props> = ({ timelineData, battery, appliances, todayFullPeriods, tomorrowFullPeriods = [], currentTime, tomorrowHasData = true, scheduleSuspended = false, deyeTimestamp, batteryPower, deyeError = null }) => {
+/** Small icon + label + kW figure under the battery gauge */
+const Flow: React.FC<{ icon: React.ReactNode; tone: string; label: string; kw: number }> = ({ icon, tone, label, kw }) => (
+  <div className="flex items-center gap-2">
+    <span className={`grid place-items-center w-8 h-8 rounded-lg shrink-0 ${tone}`}>{icon}</span>
+    <div className="leading-tight">
+      <div className="text-xs text-slate-600">{label}</div>
+      <div className="text-[15px] font-semibold text-slate-900 font-mono">{kw.toFixed(1)} кВт</div>
+    </div>
+  </div>
+);
+
+export const ResidentStatusPage: React.FC<Props> = ({ timelineData, battery, appliances, todayFullPeriods, tomorrowFullPeriods = [], currentTime, tomorrowHasData = true, scheduleSuspended = false, deyeTimestamp, batteryPower, solarPower = null, consumptionPower = null, deyeError = null }) => {
   const currentHour = currentTime.getHours();
   const levelColor = getChargeColor(battery.currentCharge);
 
   // Charging state from Deye inverter
+  // ±500 W either way counts as idle: with the sun the inverter's figures jitter and can show a small
+  // charge while generation is below usage, which would contradict the numbers on screen
   const chargeState: 'charging' | 'discharging' | 'idle' | 'unknown' =
     batteryPower == null ? 'unknown'
-    : batteryPower < -50 ? 'charging'
+    : batteryPower < -500 ? 'charging'
     : batteryPower > 500 ? 'discharging'
     : 'idle';
 
@@ -218,6 +235,10 @@ export const ResidentStatusPage: React.FC<Props> = ({ timelineData, battery, app
   const tableRows = (!tomorrowHasData && midnightIndex > 0) ? timelineData.slice(0, midnightIndex) : timelineData;
 
   const powerKw = batteryPower != null ? Math.abs(batteryPower) / 1000 : null;
+  // Building load is only measurable on battery: with the grid on it bypasses the inverter
+  const usageKw = consumptionPower != null && consumptionPower >= GRID_ON_BELOW_W ? consumptionPower / 1000 : null;
+  // Charging mostly covered by the panels → it's the sun, not the grid
+  const solarKw = solarPower != null && solarPower >= 200 ? solarPower / 1000 : null;
   // No inverter reading yet — show placeholders instead of a scary 0%
   const awaitingData = deyeTimestamp == null;
 
@@ -344,21 +365,36 @@ export const ResidentStatusPage: React.FC<Props> = ({ timelineData, battery, app
                     : 'Очікування'}
                 </div>
               )}
-              {powerKw != null && chargeState !== 'idle' && (
-                <div className="flex items-center gap-2 mt-3">
-                  <span className={`grid place-items-center w-8 h-8 rounded-lg shrink-0 ${chargeState === 'charging' ? 'bg-emerald-100 text-emerald-700' : 'bg-violet-100 text-violet-700'}`}>
-                    {chargeState === 'charging' ? <Plug className="w-4 h-4" /> : <Gauge className="w-4 h-4" />}
-                  </span>
-                  <div className="leading-tight">
-                    <div className="text-xs text-slate-600">{chargeState === 'charging' ? 'Зарядка' : 'Споживання'}</div>
-                    <div className="text-[15px] font-semibold text-slate-900 font-mono">{powerKw.toFixed(1)} кВт</div>
-                  </div>
+              {/* Whole-building figures: what it uses and what the panels make. Battery kW only
+                  when neither explains it (grid charging, or discharging with no usage reading) */}
+              {!unreliable && (usageKw != null || solarKw != null || (powerKw != null && chargeState !== 'idle')) && (
+                <div className="flex flex-wrap gap-x-5 gap-y-2.5 mt-3">
+                  {usageKw != null && (
+                    <Flow icon={<Building2 className="w-4 h-4" />} tone="bg-slate-100 text-slate-700" label="Споживання" kw={usageKw} />
+                  )}
+                  {solarKw != null && (
+                    <Flow icon={<Sun className="w-4 h-4" />} tone="bg-amber-100 text-amber-700" label="Генерація" kw={solarKw} />
+                  )}
+                  {solarKw == null && powerKw != null && chargeState === 'charging' && (
+                    <Flow icon={<Plug className="w-4 h-4" />} tone="bg-emerald-100 text-emerald-700" label="Зарядка від мережі" kw={powerKw} />
+                  )}
+                  {solarKw == null && usageKw == null && powerKw != null && chargeState === 'discharging' && (
+                    <Flow icon={<Battery className="w-4 h-4" />} tone="bg-violet-100 text-violet-700" label="З батареї" kw={powerKw} />
+                  )}
                 </div>
               )}
             </div>
           </div>
 
         </div>
+
+        {/* Live solar / grid charging, today's solar total, history */}
+        <EnergyCard
+          solarPower={solarPower}
+          solarTodayKwh={elevator.solarTodayKwh}
+          unreliable={unreliable}
+          currentTime={currentTime}
+        />
 
         {/* Elevator: time of the last detected movement */}
         <div className="flex items-center gap-3 bg-white rounded-2xl border border-slate-200 px-4 py-3.5 sm:px-5 mb-3 shadow-sm animate-fade-up">
